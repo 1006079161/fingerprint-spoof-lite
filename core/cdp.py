@@ -48,7 +48,10 @@ class CDPSession:
 
     def __init__(self, ws_url: str, timeout: float = 15.0,
                  on_event: Optional[Callable] = None):
-        self.ws = websocket.create_connection(ws_url, timeout=timeout)
+        # suppress_origin: 不带 Origin 头。否则接管"非本项目启动"的浏览器时，
+        # 对方未开 --remote-allow-origins，会被 403 拒绝握手。
+        self.ws = websocket.create_connection(
+            ws_url, timeout=timeout, suppress_origin=True)
         self._id = 0
         self._send_lock = threading.Lock()
         self._cv = threading.Condition()
