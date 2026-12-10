@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>指纹浏览器 · 管理台</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: #f4f6f9; color: #1f2937; font-size: 14px; line-height: 1.5;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 24px; background: #fff; border-bottom: 1px solid #e5e9f0;
+    position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { font-size: 16px; font-weight: 600; }
+  header .sub { color: #6b7280; font-size: 12px; margin-left: 8px; }
+  .btn {
+    border: none; border-radius: 8px; padding: 8px 14px; cursor: pointer;
+    font-size: 13px; font-weight: 500; background: #2563eb; color: #fff;
+    transition: opacity .15s;
+  }
+  .btn:hover { opacity: .88; }
+  .btn.ghost { background: #eef1f6; color: #374151; }
+  .btn.danger { background: #fee2e2; color: #b91c1c; }
+  .btn.small { padding: 5px 10px; font-size: 12px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 24px 40px; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+  .hint { color: #6b7280; font-size: 12px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+  .card {
+    background: #fff; border: 1px solid #e5e9f0; border-radius: 12px;
+    padding: 16px; display: flex; flex-direction: column; gap: 10px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.03);
+  }
+  .card .top { display: flex; align-items: center; justify-content: space-between; }
+  .card .name { font-size: 15px; font-weight: 600; }
+  .status { font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+  .status.running { background: #dcfce7; color: #15803d; }
+  .status.stopped { background: #f1f5f9; color: #64748b; }
+  .meta { font-size: 12px; color: #4b5563; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+  .meta b { font-weight: 500; color: #111827; }
+  .meta .k { color: #9ca3af; }
+  .actions { display: flex; gap: 8px; margin-top: 4px; }
+  .empty { text-align: center; color: #9ca3af; padding: 60px 0; }
+
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(17,24,39,.45);
+    display: none; align-items: flex-start; justify-content: center; z-index: 50;
+    padding: 40px 16px; overflow: auto;
+  }
+  .modal-mask.show { display: flex; }
+  .modal {
+    background: #fff; border-radius: 14px; width: 640px; max-width: 100%;
+    padding: 22px 24px; box-shadow: 0 20px 50px rgba(0,0,0,.2);
+  }
+  .modal h2 { font-size: 16px; font-weight: 600; margin-bottom: 14px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { font-size: 12px; color: #4b5563; }
+  .field input, .field select {
+    padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 7px;
+    font-size: 13px; background: #fff; color: #111827; outline: none;
+  }
+  .field input:focus, .field select:focus { border-color: #2563eb; }
+  .switches { display: flex; gap: 18px; flex-wrap: wrap; padding-top: 4px; }
+  .switch { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #374151; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+  .modal-actions .left { margin-right: auto; }
+  .err { color: #b91c1c; font-size: 12px; margin-top: 8px; min-height: 16px; }
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: #111827; color: #fff; padding: 10px 18px; border-radius: 8px;
+    font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 99;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <span style="font-size:15px;font-weight:600;">指纹浏览器 · 管理台</span>
+    <span class="sub">参数级防关联 · 本地 Chrome 内核</span>
+  </div>
+  <button class="btn" onclick="openCreate()">＋ 新建环境</button>
+</header>
+
+<div class="wrap">
+  <div class="toolbar">
+    <span class="hint" id="browserHint">正在检测本地浏览器…</span>
+    <span style="flex:1"></span>
+    <button class="btn ghost small" onclick="loadProfiles()">刷新</button>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<!-- 新建环境 -->
+<div class="modal-mask" id="modal">
+  <div class="modal">
+    <h2>新建环境</h2>
+    <div class="form-grid">
+      <div class="field full">
+        <label>环境名称</label>
+        <input id="f_name" placeholder="例如：Amazon-美国-店铺1">
+      </div>
+      <div class="field">
+        <label>调试端口（留空自动分配）</label>
+        <input id="f_port" type="number" placeholder="自动">
+      </div>
+      <div class="field">
+        <label>代理（http:// 或 socks5://）</label>
+        <input id="f_proxy" placeholder="http://127.0.0.1:8080">
+      </div>
+      <div class="field full">
+        <label>User-Agent</label>
+        <input id="f_ua">
+      </div>
+      <div class="field">
+        <label>Platform</label>
+        <input id="f_platform">
+      </div>
+      <div class="field">
+        <label>语言 (Accept-Language)</label>
+        <input id="f_languages">
+      </div>
+      <div class="field">
+        <label>时区</label>
+        <input id="f_timezone">
+      </div>
+      <div class="field">
+        <label>屏幕 宽 × 高</label>
+        <div style="display:flex;gap:6px;">
+          <input id="f_sw" type="number" style="flex:1">
+          <input id="f_sh" type="number" style="flex:1">
+        </div>
+      </div>
+      <div class="field">
+        <label>DPR（deviceScaleFactor）</label>
+        <input id="f_dpr" type="number" step="0.1">
+      </div>
+      <div class="field">
+        <label>CPU 核心数</label>
+        <input id="f_cores" type="number">
+      </div>
+      <div class="field">
+        <label>设备内存 (GB)</label>
+        <input id="f_mem" type="number" step="0.5">
+      </div>
+      <div class="field full">
+        <label>WebGL 渲染器（UNMASKED_RENDERER_WEBGL）</label>
+        <input id="f_renderer">
+      </div>
+      <div class="field full">
+        <label>WebGL 厂商（UNMASKED_VENDOR_WEBGL）</label>
+        <input id="f_vendor">
+      </div>
+      <div class="field full">
+        <label>启动首页</label>
+        <input id="f_home" value="https://www.google.com">
+      </div>
+    </div>
+    <div class="switches">
+      <label class="switch"><input type="checkbox" id="f_canvas" checked> Canvas 噪声</label>
+      <label class="switch"><input type="checkbox" id="f_audio" checked> Audio 噪声</label>
+      <label class="switch"><input type="checkbox" id="f_webrtc" checked> 禁用 WebRTC 泄漏</label>
+      <label class="switch"><input type="checkbox" id="f_match" checked> 按代理 IP 匹配时区/语言</label>
+    </div>
+    <div class="err" id="formErr"></div>
+    <div class="modal-actions">
+      <button class="btn ghost left" onclick="fillRandom()">🎲 随机一套自洽指纹</button>
+      <button class="btn ghost" onclick="closeCreate()">取消</button>
+      <button class="btn" onclick="createProfile()">创建</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="modal" id="auditModal">
+  <div class="modal-box">
+    <h3>环境体检 <span id="auditScore" style="font-weight:600;color:#16a34a"></span></h3>
+    <div class="err" id="auditErr"></div>
+    <div id="auditList" style="max-height:52vh;overflow:auto;font-size:13px"></div>
+    <div class="modal-actions">
+      <button class="btn ghost left" onclick="copyAudit()">复制结果</button>
+      <button class="btn" onclick="document.getElementById('auditModal').classList.remove('show')">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let profiles = [];
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  return data;
+}
+
+async function loadProfiles() {
+  try {
+    profiles = await api('/api/profiles');
+    render();
+  } catch (e) { toast('加载失败: ' + e.message); }
+}
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function render() {
+  const g = document.getElementById('grid');
+  if (!profiles.length) {
+    g.innerHTML = '<div class="empty">还没有环境，点击右上角「新建环境」开始</div>';
+    return;
+  }
+  g.innerHTML = profiles.map(p => `
+    <div class="card">
+      <div class="top">
+        <span class="name">${esc(p.name)}</span>
+        <span class="status ${p.status}">${p.status === 'running' ? '运行中' : '已停止'}</span>
+      </div>
+      <div class="meta">
+        <div><span class="k">端口</span> <b>${p.port}</b></div>
+        <div><span class="k">平台</span> <b>${esc(p.platform)}</b></div>
+        <div><span class="k">时区</span> <b>${esc(p.timezone)}</b></div>
+        <div><span class="k">语言</span> <b>${esc(p.languages)}</b></div>
+        <div><span class="k">屏幕</span> <b>${p.screen_width}×${p.screen_height}</b></div>
+        <div><span class="k">代理</span> <b>${esc(p.proxy || '无')}</b></div>
+      </div>
+      <div class="actions">
+        ${p.status === 'running'
+          ? `<button class="btn danger small" onclick="act('${p.id}','stop')">停止</button>
+             <button class="btn ghost small" onclick="auditProfile('${p.id}')">体检</button>`
+          : `<button class="btn small" onclick="act('${p.id}','start')">启动</button>`}
+        <button class="btn ghost small" onclick="delProfile('${p.id}')">删除</button>
+      </div>
+    </div>`).join('');
+}
+
+async function act(id, action) {
+  try {
+    await api(`/api/profiles/${id}/${action}`, { method: 'POST' });
+    toast(action === 'start' ? '已启动' : '已停止');
+    setTimeout(loadProfiles, 600);
+  } catch (e) { toast('操作失败: ' + e.message); }
+}
+
+async function delProfile(id) {
+  if (!confirm('确定删除该环境？（本地数据目录会保留以便下次复用）')) return;
+  try {
+    await api(`/api/profiles/${id}`, { method: 'DELETE' });
+    toast('已删除'); loadProfiles();
+  } catch (e) { toast('删除失败: ' + e.message); }
+}
+
+// ---- 新建 ----
+function openCreate() {
+  document.getElementById('formErr').textContent = '';
+  document.getElementById('modal').classList.add('show');
+  fillRandom();
+}
+
+function closeCreate() { document.getElementById('modal').classList.remove('show'); }
+
+async function fillRandom() {
+  try {
+    const fp = await api('/api/random');
+    document.getElementById('f_ua').value = fp.user_agent;
+    document.getElementById('f_platform').value = fp.platform;
+    document.getElementById('f_languages').value = fp.languages;
+    document.getElementById('f_timezone').value = fp.timezone;
+    document.getElementById('f_sw').value = fp.screen_width;
+    document.getElementById('f_sh').value = fp.screen_height;
+    document.getElementById('f_dpr').value = fp.device_scale_factor;
+    document.getElementById('f_cores').value = fp.hardware_concurrency;
+    document.getElementById('f_mem').value = fp.device_memory;
+    document.getElementById('f_vendor').value = fp.webgl_vendor;
+    document.getElementById('f_renderer').value = fp.webgl_renderer;
+  } catch (e) { toast('随机失败: ' + e.message); }
+}
+
+async function createProfile() {
+  const err = document.getElementById('formErr');
+  err.textContent = '';
+  const body = {
+    name: document.getElementById('f_name').value.trim(),
+    port: document.getElementById('f_port').value || null,
+    proxy: document.getElementById('f_proxy').value.trim(),
+    user_agent: document.getElementById('f_ua').value.trim(),
+    platform: document.getElementById('f_platform').value.trim(),
+    languages: document.getElementById('f_languages').value.trim(),
+    timezone: document.getElementById('f_timezone').value.trim(),
+    screen_width: document.getElementById('f_sw').value,
+    screen_height: document.getElementById('f_sh').value,
+    device_scale_factor: document.getElementById('f_dpr').value,
+    hardware_concurrency: document.getElementById('f_cores').value,
+    device_memory: document.getElementById('f_mem').value,
+    webgl_vendor: document.getElementById('f_vendor').value.trim(),
+    webgl_renderer: document.getElementById('f_renderer').value.trim(),
+    home_url: document.getElementById('f_home').value.trim(),
+    canvas_noise: document.getElementById('f_canvas').checked,
+    audio_noise: document.getElementById('f_audio').checked,
+    webrtc_disabled: document.getElementById('f_webrtc').checked,
+    match_proxy: document.getElementById('f_match').checked
+                 && !!document.getElementById('f_proxy').value.trim(),
+  };
+  if (!body.name) { err.textContent = '请填写环境名称'; return; }
+  try {
+    await api('/api/profiles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    closeCreate();
+    toast('已创建');
+    loadProfiles();
+  } catch (e) { err.textContent = '创建失败: ' + e.message; }
+}
+
+// ---- 体检 ----
+let lastAudit = null;
+
+async function auditProfile(id) {
+  const err = document.getElementById('auditErr');
+  const list = document.getElementById('auditList');
+  err.textContent = '正在读取页面指纹…';
+  list.innerHTML = '';
+  document.getElementById('auditScore').textContent = '';
+  document.getElementById('auditModal').classList.add('show');
+  try {
+    const d = await api(`/api/profiles/${id}/audit`);
+    lastAudit = d;
+    err.textContent = '';
+    const failed = d.checks.filter(c => !c.ok);
+    const color = d.score >= 95 ? '#16a34a' : (d.score >= 80 ? '#d97706' : '#dc2626');
+    const score = document.getElementById('auditScore');
+    score.textContent = `${d.score} 分（${d.passed}/${d.total}）`;
+    score.style.color = color;
+    list.innerHTML = d.checks.map(c => `
+      <div style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid #f1f5f9">
+        <span style="flex:0 0 18px">${c.ok ? '✅' : '❌'}</span>
+        <span style="flex:0 0 130px;color:#6b7280">${esc(c.item)}</span>
+        <span style="flex:1;word-break:break-all">
+          ${c.ok ? esc(c.actual) : `<s style="color:#9ca3af">${esc(c.expected)}</s> → <b style="color:#dc2626">${esc(c.actual)}</b>`}
+        </span>
+      </div>`).join('') + (failed.length
+        ? `<div style="margin-top:10px;color:#dc2626">发现 ${failed.length} 项不一致</div>`
+        : '<div style="margin-top:10px;color:#16a34a">全部一致，环境可用于对外测试</div>');
+  } catch (e) {
+    err.textContent = '体检失败: ' + e.message;
+  }
+}
+
+function copyAudit() {
+  if (!lastAudit) return;
+  const txt = lastAudit.checks.map(c =>
+    `${c.ok ? 'OK  ' : 'FAIL'} ${c.item}: 期望 ${c.expected} | 实际 ${c.actual}`).join('\n');
+  navigator.clipboard.writeText(`得分 ${lastAudit.score} (${lastAudit.passed}/${lastAudit.total})\n${txt}`)
+    .then(() => toast('已复制到剪贴板'))
+    .catch(() => toast('复制失败'));
+}
+
+async function initBrowser() {
+  try {
+    const b = await api('/api/browser');
+    document.getElementById('browserHint').textContent = '本地内核: ' + b.browser;
+  } catch (e) {
+    document.getElementById('browserHint').textContent = '未找到浏览器: ' + e.message;
+  }
+}
+
+loadProfiles();
+initBrowser();
+setInterval(loadProfiles, 5000);
+</script>
+</body>
+</html>

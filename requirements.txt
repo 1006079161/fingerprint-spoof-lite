@@ -1,0 +1,7 @@
+# 运行时依赖（最小集，无重型框架）
+Flask>=3.0,<4
+websocket-client>=1.6,<2
+
+# 说明：
+# - 浏览器操作走 Chrome 自带的 CDP，不依赖 selenium / playwright / puppeteer
+# - 代理探测走系统 curl（Windows 10+ / macOS / Linux 自带），不引入 requests / PySocks
