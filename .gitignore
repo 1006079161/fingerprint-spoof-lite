@@ -12,6 +12,9 @@ env*/
 .mypy_cache/
 .coverage
 
+# GitHub 发布 token（本地临时存放，绝不提交）
+.gh_token
+
 # 本地调试产物
 *.log
 _audit_report.json
